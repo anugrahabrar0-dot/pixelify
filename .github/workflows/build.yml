@@ -7,36 +7,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Ekstrak proyek
-        run: unzip -q "*.zip"
-      - name: Perbaikan kode
-        working-directory: pixelify
-        run: |
-          python3 - <<'PY'
-          p = 'src/main/java/com/pixelify/client/ClientPixels.java'
-          s = open(p).read()
-          i = s.index('    private static void spawn(')
-          new = '''    private static final Map<Integer, DustParticleOptions> COLORED = new HashMap<>();
-
-              private static void spawn(Minecraft mc, double x, double y, double z, int rgb, float scale, int life) {
-                  int r = (Math.min(255, Math.round(((rgb >> 16) & 255) * 1.18f)) & 0xF8) | 4;
-                  int g = (Math.min(255, Math.round(((rgb >> 8) & 255) * 1.18f)) & 0xF8) | 4;
-                  int b = (Math.min(255, Math.round((rgb & 255) * 1.18f)) & 0xF8) | 4;
-                  int key = (r << 16) | (g << 8) | b;
-                  DustParticleOptions opt = COLORED.get(key);
-                  if (opt == null) {
-                      opt = new DustParticleOptions(key, 0.25f);
-                      COLORED.put(key, opt);
-                  }
-                  Particle part = mc.particleEngine.createParticle(opt, x, y, z, 0.0, 0.0, 0.0);
-                  if (part == null) return;
-                  part.setLifetime(life);
-                  part.scale(scale);
-              }
-          }
-          '''
-          open(p, 'w').write(s[:i] + new)
-          PY
+      - name: Ekstrak zip proyek terbaru
+        run: unzip -qo "$(ls -1 *.zip | sort | tail -1)"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -45,8 +17,13 @@ jobs:
         with:
           gradle-version: '9.2.1'
       - name: Build
+        shell: bash
         working-directory: pixelify
-        run: gradle build --stacktrace
+        run: gradle build --stacktrace 2>&1 | tee ../build.log
+      - name: Ringkasan error
+        if: failure()
+        shell: bash
+        run: grep -n -B1 -A3 "error:" build.log | head -150
       - uses: actions/upload-artifact@v4
         with:
           name: pixelify-jar
